@@ -54,7 +54,8 @@ def sigmoid(z: float) -> float:
 def predict_text(artifact: dict, text: str):
     cleaned = clean_text(text)
     token_re = re.compile(artifact["token_pattern"])
-    tokens = token_re.findall(cleaned.lower())
+    stop = set(artifact.get("prompt_stopwords", []))
+    tokens = [t for t in token_re.findall(cleaned.lower()) if len(t) >= 2 and t not in stop]
     ngrams = list(tokens)
     if len(tokens) > 1:
         ngrams.extend(f"{tokens[i]} {tokens[i+1]}" for i in range(len(tokens) - 1))
@@ -166,19 +167,28 @@ if st.button("Analyze Text", type="primary", use_container_width=True):
     else:
         pred, human_prob, ai_prob = predict_text(artifact, cleaned)
         confidence = (ai_prob if pred == 1 else human_prob) * 100.0
-        if pred == 1:
+        if ai_prob >= 0.65:
             st.markdown(
                 f'<div class="verdict-box verdict-ai">'
                 f'<h3 style="margin:0;">🤖 Likely AI-Generated</h3>'
-                f'<p style="margin:0.4rem 0 0 0;">Confidence: <strong>{confidence:.1f}%</strong></p>'
+                f'<p style="margin:0.4rem 0 0 0;">Confidence: <strong>{ai_prob * 100:.1f}%</strong></p>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+        elif ai_prob <= 0.35:
+            st.markdown(
+                f'<div class="verdict-box verdict-human">'
+                f'<h3 style="margin:0;">✍️ Likely Human-Written</h3>'
+                f'<p style="margin:0.4rem 0 0 0;">Confidence: <strong>{human_prob * 100:.1f}%</strong></p>'
                 f'</div>',
                 unsafe_allow_html=True,
             )
         else:
+            lean = "AI-Generated" if ai_prob >= 0.5 else "Human-Written"
             st.markdown(
-                f'<div class="verdict-box verdict-human">'
-                f'<h3 style="margin:0;">✍️ Likely Human-Written</h3>'
-                f'<p style="margin:0.4rem 0 0 0;">Confidence: <strong>{confidence:.1f}%</strong></p>'
+                f'<div class="verdict-box" style="background-color:#FFFBEB;border-left:6px solid #D97706;color:#78350F;">'
+                f'<h3 style="margin:0;">⚖️ Mixed / Uncertain (Leaning {lean})</h3>'
+                f'<p style="margin:0.4rem 0 0 0;">Human: <strong>{human_prob * 100:.1f}%</strong> | AI: <strong>{ai_prob * 100:.1f}%</strong> — Longer essay paragraphs (80+ words) give higher accuracy.</p>'
                 f'</div>',
                 unsafe_allow_html=True,
             )
